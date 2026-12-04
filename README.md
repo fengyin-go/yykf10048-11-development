@@ -61,15 +61,41 @@ npm run dev
 | 路由规则 | `routing` | 路由规则 | 规则名称、匹配条件、目标队列 |
 | 审计日志 | `audit` | 审计日志 | 事件时间、事件类型、租约编号 |
 | 黑名单 | `blacklist` | 黑名单 | 来源标识、封禁原因、封禁时间 |
-| 配额配置 | `quota` | 配额 | 配额名称、周期类型、最大调用 |
+| 配额配置 | `quota` | 配额 | 配额名称、周期类型、最大调用、可用额度、原审批编号 |
+| 限额委派 | `quota_delegation` | 限额委派单 | 委派单号、授权空间、被委派人、授权操作、状态、台账事件 |
+| 额度调整单 | `quota_adjustment` | 额度调整单 | 调整单号、审批编号、空间、原额度/目标额度、执行组回执 |
 | 定时任务 | `schedule` | 定时任务 | 任务名称、cron表达式、上次执行 |
 | 依赖检查 | `dependency` | 依赖检查 | 检查名称、前置任务、超时阈值 |
 | 优雅停服 | `drain` | 优雅停服 | 停服时间、排空窗口、未完成任务 |
 | 告警规则 | `alert` | 告警规则 | 规则名称、监控指标、告警阈值 |
 | 检查点 | `checkpoint` | 检查点 | 检查点名称、快照时间、恢复位置 |
 | 死信队列 | `deadletter` | 死信 | 死信编号、原始队列、失败原因 |
-| 命名空间 | `namespace` | 命名空间 | 空间名称、隔离级别、资源限制 |
+| 命名空间 | `namespace` | 命名空间 | 空间编号、空间名称、隔离级别、资源限制、负责人、额度管理权限 |
 | 熔断规则 | `circuit` | 熔断规则 | 规则名称、失败阈值、半开探测 |
+
+## 限额委派验收流程
+
+前端导航中的「限额委派」对应 `/quota_delegation` 专用控制台；后端领域逻辑位于
+`backend/app/services/delegation.py`，专用接口前缀为 `/api/quota_delegation`。
+
+- 授权只认 `quota_delegation` 中状态为「有效」的委派单，核对被委派人、授权空间和授权操作；
+  `namespace.负责人` 仅作登记，不能限制或授予跨空间操作。
+- 配额配置仍可通过统一动作 `POST /api/quota/{quota_id}/actions`，动作名 `配额确认`
+  进入同一套核对流程；也可调用 `POST /api/quota_delegation/quota-confirm`。
+- 标准验收链路：
+  1. `POST /api/quota_delegation/adjustments`：甲凭 `DEL-S2-JIA-001` 申请 S2 50→60。
+  2. `POST /api/quota/1/actions`（`{"action":"配额确认"}`）：核对委派与 S2 归属，配额更新为 60，
+     审批链保留 `APR-S2-ORIG-50` 和 `APR-S2-RAISE-60`，结果回写委派台账。
+  3. `POST /adjustments/{id}/group-events`：依次 `dispatch`、`start_allocation`、`disconnect`。
+  4. `POST /delegations/DEL-S2-JIA-001/revoke`：撤销甲的 S2 委派；已生效调整不回滚。
+  5. 用同一撤销委派重复送审同一 60 审批时，只返回已生效调整；新的 70 调整按越权/失效拒绝。
+  6. `POST /successors` 为乙建立 `DEL-S2-YI-002`；乙原有的 `DEL-S3-YI-001` 仍可独立办理 S3。
+  7. `POST /adjustments/{id}/group-events`（`reconnect`）后，
+     `POST /adjustments/{id}/receipts` 上报实际占用（例如 6），S2 可用额按
+     `60 - 执行组已分配 6 - 新租约占用` 重算。
+  8. `POST /leases` 为 S2 新租约关联剩余额度；已发给执行组的 6 次不会再次作为新租约占用。
+
+`backend/tests/test_quota_delegation.py` 用独立临时 SQLite 数据库覆盖上述完整链路和幂等行为。
 
 ## 约定
 

@@ -5,11 +5,13 @@
 """
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.routers import ROUTERS
+from app.services.delegation import WorkflowError
 from app.store import store
 
 app = FastAPI(title="租约调度网关", version="1.0.0")
@@ -21,6 +23,16 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(WorkflowError)
+async def workflow_error_handler(_request: Request, exc: WorkflowError) -> JSONResponse:
+    """通用动作入口抛出的领域拒绝也保持统一的 {ok, message} 契约。"""
+    return JSONResponse(
+        status_code=200,
+        content={"ok": False, "message": str(exc), "entry": None, "data": {"code": exc.code}},
+    )
+
 
 @app.get("/api/health")
 def health() -> dict[str, object]:

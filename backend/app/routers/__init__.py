@@ -1,6 +1,4 @@
-"""业务路由汇总：所有模块共用一套资源路由，由领域服务完成分派。"""
-from __future__ import annotations
+"""业务路由汇总：专用委派流程路由优先于通用资源动态路由注册。"""
+from app.routers import delegation, resource
 
-from app.routers import resource
-
-ROUTERS = [resource]
+ROUTERS = [delegation, resource]

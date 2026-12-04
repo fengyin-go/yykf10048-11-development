@@ -22,6 +22,7 @@ from app.services.checkpoint import CheckpointService
 from app.services.deadletter import DeadletterService
 from app.services.namespace import NamespaceService
 from app.services.circuit import CircuitService
+from app.services.delegation import QuotaDelegationService, QuotaAdjustmentService
 
 SERVICES: dict[str, BaseModuleService] = {
     "endpoint": EndpointService(),
@@ -43,6 +44,8 @@ SERVICES: dict[str, BaseModuleService] = {
     "checkpoint": CheckpointService(),
     "deadletter": DeadletterService(),
     "namespace": NamespaceService(),
+    "quota_delegation": QuotaDelegationService(),
+    "quota_adjustment": QuotaAdjustmentService(),
     "circuit": CircuitService(),
 }
 
